@@ -17,6 +17,7 @@ contract KipuBank is KipuBankModifiers {
 
   uint256 public totalDeposits;
 
+
   /*
   * @dev Events
   *
@@ -31,6 +32,8 @@ contract KipuBank is KipuBankModifiers {
   constructor(uint256 _LIMIT_PER_WITHDRAW, uint256 _BANK_CAP) {
     LIMIT_PER_WITHDRAW = _LIMIT_PER_WITHDRAW;
     BANK_CAP = _BANK_CAP;
+
+    _grantRole(DEFAULT_ADMIN_ROLE, msg.sender);
   }
 
   /**
@@ -42,6 +45,7 @@ contract KipuBank is KipuBankModifiers {
     withinBankCap(msg.value, BANK_CAP, totalDeposits)
   {
     makeDeposit();
+    _grantRole(WITHDRAWER_ROLE, msg.sender);
 
     emit Deposited(msg.sender, msg.value);
   }
@@ -51,6 +55,7 @@ contract KipuBank is KipuBankModifiers {
    * The amount of ETH sent with the transaction will be debited from the sender's balance.
    */
   function withdraw(uint256 amount) external 
+    onlyWithdrawer()
     nonZeroAmount(amount)
     hasSufficientBalance(balances[msg.sender], amount)
     withinWithdrawLimit(amount, LIMIT_PER_WITHDRAW)
@@ -73,7 +78,7 @@ contract KipuBank is KipuBankModifiers {
    * @param user The address to query the balance of.
    * @return The balance in wei.
    */
-  function getBalanceOf(address user) external view returns (uint256) {
+  function getBalanceOf(address user) external onlyAdmin view returns (uint256) {
     return balances[user];
   }
 

@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.20;
 
-contract KipuBankModifiers {
+import "@openzeppelin/contracts/access/AccessControl.sol";
+
+contract KipuBankModifiers is AccessControl {
+  bytes32 public constant WITHDRAWER_ROLE = keccak256("WITHDRAWER_ROLE");
+
   /*
   * @dev Error messages
   *
@@ -14,6 +18,7 @@ contract KipuBankModifiers {
   error InsufficientBalance();
   error WithdrawLimitExceeded();
   error BankCapExceeded();
+  error UnauthorizedAccess();
 
   /**
    * @dev Modifies the function to ensure that the amount is not zero.
@@ -56,6 +61,18 @@ contract KipuBankModifiers {
   modifier withinBankCap(uint256 amount, uint256 bankCap, uint256 totalDeposits) {
     if (totalDeposits + amount > bankCap)
       revert BankCapExceeded();
+    _;
+  }
+
+  modifier onlyWithdrawer() {
+    if (!hasRole(WITHDRAWER_ROLE, msg.sender))
+      revert UnauthorizedAccess();
+    _;
+  }
+
+  modifier onlyAdmin() {
+    if (!hasRole(DEFAULT_ADMIN_ROLE, msg.sender))
+      revert UnauthorizedAccess();
     _;
   }
 }
