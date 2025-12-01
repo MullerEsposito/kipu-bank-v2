@@ -18,5 +18,8 @@
     "hardhat": "^3.0.13",
     "typescript": "~5.8.0",
     "viem": "^2.38.6"
+  },
+  "dependencies": {
+    "@chainlink/contracts": "^1.5.0"
   }
 }
