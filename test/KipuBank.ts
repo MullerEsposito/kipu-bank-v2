@@ -5,7 +5,8 @@ describe("KipuBank", () => {
   let ethers: any;
   let kipuBank: any;
   let mockToken: any;
-  let mockPriceFeed: any;
+  let mockETHPriceFeed: any;
+  let mockTokenPriceFeed: any;
   let owner: any;
   let otherAccount: any;
 
@@ -18,25 +19,29 @@ describe("KipuBank", () => {
     // Deploy Mock Price Feed
     const mockV3AggregatorFactory = await ethers.getContractFactory("MockV3Aggregator");
     // Decimals: 8, Initial Answer: 2000 * 10^8 (ETH = $2000)
-    mockPriceFeed = await mockV3AggregatorFactory.deploy(8, 200000000000n);
-    await mockPriceFeed.waitForDeployment();
+    mockETHPriceFeed = await mockV3AggregatorFactory.deploy(8, 200000000000n);
+    await mockETHPriceFeed.waitForDeployment();
 
     const kipuBankFactory = await ethers.getContractFactory("KipuBank");
-    // Limit per withdraw: 50 ETH, Bank Cap: 100,000 USD (6 decimals - USDC standard)
-    kipuBank = await kipuBankFactory.deploy(50n * 10n ** 18n, 100000n * 10n ** 6n);
+    // Limit per withdraw: $100,000 (50 ETH * $2000), Bank Cap: $200,000
+    // Both in USD (6 decimals)
+    kipuBank = await kipuBankFactory.deploy(100000n * 10n ** 6n, 200000n * 10n ** 6n);
 
     await kipuBank.waitForDeployment();
 
     // Configure ETH price feed
     const ETH_ADDRESS = "0x0000000000000000000000000000000000000000";
-    await kipuBank.addTokenPriceFeed(ETH_ADDRESS, await mockPriceFeed.getAddress());
+    await kipuBank.addTokenPriceFeed(ETH_ADDRESS, await mockETHPriceFeed.getAddress());
 
     const mockTokenFactory = await ethers.getContractFactory("MockToken");
     mockToken = await mockTokenFactory.deploy();
     await mockToken.waitForDeployment();
 
+    // Decimals: 8, Initial Answer: 1 * 10^8 (Token = $1)
+    mockTokenPriceFeed = await mockV3AggregatorFactory.deploy(8, 100_000_000n);
+    await mockTokenPriceFeed.waitForDeployment();
     // Configure mock token price feed (same as ETH for simplicity)
-    await kipuBank.addTokenPriceFeed(await mockToken.getAddress(), await mockPriceFeed.getAddress());
+    await kipuBank.addTokenPriceFeed(await mockToken.getAddress(), await mockTokenPriceFeed.getAddress());
   })
 
   describe("deposit", () => {
@@ -74,10 +79,25 @@ describe("KipuBank", () => {
     })
 
     it("should not be possible to deposit more than the bank cap", async () => {
-      // ETH Price = $2000, Cap = $100,000, Max = 50 ETH
-      // Deposit 51 ETH -> Fail
+      // ETH Price = $2000, Cap = $200,000, Max = 100 ETH
+      // Deposit 101 ETH -> Fail
       await expect(
-        owner.sendTransaction({ to: await kipuBank.getAddress(), value: ethers.parseEther("51") })
+        owner.sendTransaction({ to: await kipuBank.getAddress(), value: ethers.parseEther("101") })
+      ).to.be.revertedWithCustomError(kipuBank, "BankCapExceeded");
+
+      // 1. Fill the bank cap (100 ETH = $199,000.00)
+      await owner.sendTransaction({ to: await kipuBank.getAddress(), value: ethers.parseEther("99.5") });
+
+      // 2. Deposit 1000 tokens ($1000), Cap = $200,000
+      let amount = BigInt(1000 * 1e18);
+      await mockToken.approve(await kipuBank.getAddress(), amount);
+      await kipuBank.depositToken(await mockToken.getAddress(), amount);
+
+      // 3. Try to deposit more than the bank cap, Cap = $200,000.000001
+      amount = BigInt(1e12);
+      await mockToken.approve(await kipuBank.getAddress(), amount);
+      await expect(
+        kipuBank.depositToken(await mockToken.getAddress(), amount)
       ).to.be.revertedWithCustomError(kipuBank, "BankCapExceeded");
     })
 
